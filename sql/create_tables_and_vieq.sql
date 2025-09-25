@@ -49,14 +49,6 @@ INSERT INTO roles (role_name) VALUES
 ('viewer')
 ON CONFLICT (role_name) DO NOTHING;
 
--- Создаем тестовых пользователей (пароли захешированы bcrypt)
--- Пароль для всех: 'password123'
-INSERT INTO users (user_name, user_passwd) VALUES 
-('admin', '$2b$12$LQv3c1yqBWVH.1s5R6TkBeY6YzQ7b5W8ZJ8a9dC7e6f5g3h2i1j0k'),
-('manager1', '$2b$12$LQv3c1yqBWVH.1s5R6TkBeY6YzQ7b5W8ZJ8a9dC7e6f5g3h2i1j0k'),
-('viewer1', '$2b$12$LQv3c1yqBWVH.1s5R6TkBeY6YzQ7b5W8ZJ8a9dC7e6f5g3h2i1j0k')
-ON CONFLICT (user_name) DO NOTHING;
-
 -- Назначаем роли пользователям
 INSERT INTO user_roles (user_id, role_id) VALUES 
 (1, 1), -- admin имеет роль admin

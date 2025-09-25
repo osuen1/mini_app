@@ -18,3 +18,32 @@ INSERT INTO trips (departure_date, employee_id, organization_id, days, per_diem,
 ('2024-03-10', 3, 3, 7, 2000.00, 12000.00),
 ('2024-04-05', 4, 4, 2, 3500.00, 5000.00),
 ('2024-05-12', 5, 5, 4, 2800.00, 10000.00);
+
+INSERT INTO roles (role_name) VALUES 
+('admin'),
+('manager'),
+('viewer')
+ON CONFLICT (role_name) DO NOTHING;
+
+-- 2. Затем создаем пользователей и сразу получаем их ID
+INSERT INTO users (user_name, user_passwd) VALUES 
+('admin', '$2b$12$R/nfFz1HiUxGv60g/CTP2OiLhLwmL69HiMdHmRhFQe.H299m1q/G.'),
+('manager1', '$2b$12$OzXaJowrZTQC3.Ngcp77Se5GxS7EzaTX5P0Pk67jtY26/y4Aetk5S'),
+('viewer1', '$2b$12$fvculdxHdYdsAGab1TifFeBm3n0iCW1uqlMTxup0vZ3QAyWG2Weiy')
+ON CONFLICT (user_name) DO NOTHING;
+
+-- 3. Теперь связываем пользователей с ролями, используя явные ID
+INSERT INTO user_roles (user_id, role_id) VALUES 
+(
+    (SELECT user_id FROM users WHERE user_name = 'admin'),
+    (SELECT role_id FROM roles WHERE role_name = 'admin')
+),
+(
+    (SELECT user_id FROM users WHERE user_name = 'manager1'),
+    (SELECT role_id FROM roles WHERE role_name = 'manager')
+),
+(
+    (SELECT user_id FROM users WHERE user_name = 'viewer1'),
+    (SELECT role_id FROM roles WHERE role_name = 'viewer')
+)
+ON CONFLICT DO NOTHING;
