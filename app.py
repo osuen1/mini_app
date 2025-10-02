@@ -315,7 +315,7 @@ def main_app():
     st.sidebar.title("Навигация")
     
     # Меню в зависимости от прав
-    menu_items = ["📊 Обзор данных"]
+    menu_items = ["👥 Сотрудники"]
     
     if has_permission('read'):
         menu_items.extend(["👥 Сотрудники", "🏢 Организации", "✈️ Командировки", "📈 Аналитика"])
@@ -326,51 +326,14 @@ def main_app():
     page = st.sidebar.radio("Выберите раздел:", menu_items)
 
     # Страницы приложения
-    if page == "📊 Обзор данных":
-        show_dashboard()
-    elif page == "👥 Сотрудники":
+    if page == "👥 Сотрудники":
         show_employees()
     elif page == "🏢 Организации":
         show_organizations()
     elif page == "✈️ Командировки":
         show_trips()
-    elif page == "📈 Аналитика":
-        show_analytics()
     elif page == "⚙️ Управление пользователями" and has_permission('all'):
         show_user_management()
-
-# Страница: Обзор данных
-def show_dashboard():
-    st.markdown('<h2 class="section-header">📊 Общий обзор данных</h2>', unsafe_allow_html=True)
-    
-    col1, col2, col3 = st.columns(3)
-    
-    with col1:
-        total_employees = fetch_data("SELECT COUNT(*) FROM employees")[0][0]
-        st.metric("Всего сотрудников", total_employees)
-    
-    with col2:
-        total_organizations = fetch_data("SELECT COUNT(*) FROM organizations")[0][0]
-        st.metric("Всего организаций", total_organizations)
-    
-    with col3:
-        total_trips = fetch_data("SELECT COUNT(*) FROM trips")[0][0]
-        st.metric("Всего командировок", total_trips)
-    
-    st.subheader("Последние командировки")
-    recent_trips = fetch_data("""
-        SELECT t.departure_date, e.full_name, o.name, t.total_cost 
-        FROM trips t
-        JOIN employees e ON t.employee_id = e.employee_id
-        JOIN organizations o ON t.organization_id = o.organization_id
-        ORDER BY t.departure_date DESC LIMIT 5
-    """)
-    
-    if recent_trips:
-        df_trips = pd.DataFrame(recent_trips, columns=["Дата", "Сотрудник", "Организация", "Стоимость"])
-        st.dataframe(df_trips, use_container_width=True)
-    else:
-        st.info("Нет данных о командировках")
 
 # Страница: Сотрудники
 def show_employees():
