@@ -3,7 +3,7 @@ import psycopg2
 import pandas as pd
 from datetime import datetime
 import bcrypt
-import hashlib
+from encryption import encrypt_field, decrypt_field
 
 # Настройки страницы
 st.set_page_config(
@@ -117,13 +117,6 @@ def has_permission(required_permission):
     
     return False
 
-# Функции для работы с данными
-def get_employees():
-    return fetch_data("SELECT employee_id, full_name FROM employees ORDER BY full_name")
-
-def get_organizations():
-    return fetch_data("SELECT organization_id, name FROM organizations ORDER BY name")
-
 # Страница входа
 def login_page():
     st.markdown('<h2 style="text-align: center;">🔐 Вход в систему</h2>', unsafe_allow_html=True)
@@ -151,6 +144,127 @@ def login_page():
         """)
     
     st.markdown('</div>', unsafe_allow_html=True)
+
+# Функции для работы с данными
+def save_employee(full_name, department, position, phone):
+    """Сохраняет сотрудника с шифрованием данных"""
+    query = """
+        INSERT INTO employees (full_name, department, position, phone) 
+        VALUES (%s, %s, %s, %s)
+    """
+    params = (
+        encrypt_field(full_name),
+        encrypt_field(department), 
+        encrypt_field(position),
+        encrypt_field(phone)
+    )
+    execute_query(query, params)
+
+def get_employees():
+    """Получает сотрудников с дешифровкой данных"""
+    employees = fetch_data("SELECT * FROM employees ORDER BY employee_id")
+    decrypted_employees = []
+    for emp in employees:
+        decrypted_employees.append({
+            'id': emp[0],
+            'full_name': decrypt_field(emp[1]),
+            'department': decrypt_field(emp[2]),
+            'position': decrypt_field(emp[3]),
+            'phone': decrypt_field(emp[4])
+        })
+    return decrypted_employees
+
+def save_organization(name, address, phone):
+    """Сохраняет организацию с шифрованием данных"""
+    query = """
+        INSERT INTO organizations (name, address, phone) 
+        VALUES (%s, %s, %s)
+    """
+    params = (
+        encrypt_field(name),
+        encrypt_field(address),
+        encrypt_field(phone)
+    )
+    execute_query(query, params)
+
+def get_organizations():
+    """Получает организации с дешифровкой данных"""
+    orgs = fetch_data("SELECT * FROM organizations ORDER BY organization_id")
+    decrypted_orgs = []
+    for org in orgs:
+        decrypted_orgs.append({
+            'id': org[0],
+            'name': decrypt_field(org[1]),
+            'address': decrypt_field(org[2]),
+            'phone': decrypt_field(org[3])
+        })
+    return decrypted_orgs
+
+def save_trip(departure_date, employee_id, organization_id, days, per_diem, ticket_price):
+    """Сохраняет командировку с шифрованием данных"""
+    total_cost = (days * per_diem) + ticket_price
+    
+    query = """
+        INSERT INTO trips (departure_date, employee_id, organization_id, days, per_diem, ticket_price, total_cost) 
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """
+    params = (
+        encrypt_field(str(departure_date)),
+        employee_id,
+        organization_id,
+        days,
+        per_diem,
+        ticket_price,
+        total_cost
+    )
+    execute_query(query, params)
+
+def get_trips():
+    """Получает командировки с дешифровкой данных"""
+    query = """
+        SELECT 
+            t.trip_id,
+            t.departure_date,
+            t.employee_id,
+            t.organization_id,
+            t.days,
+            t.per_diem,
+            t.ticket_price,
+            t.total_cost,
+            e.full_name as employee_name,
+            o.name as organization_name
+        FROM trips t
+        LEFT JOIN employees e ON t.employee_id = e.employee_id
+        LEFT JOIN organizations o ON t.organization_id = o.organization_id
+        ORDER BY t.trip_id DESC
+    """
+    trips_data = fetch_data(query)
+    
+    decrypted_trips = []
+    for trip in trips_data:
+        decrypted_trips.append({
+            'id': trip[0],
+            'departure_date': decrypt_field(trip[1]),
+            'employee_id': trip[2],
+            'organization_id': trip[3],
+            'days': decrypt_field(trip[4]),
+            'per_diem': decrypt_field(trip[5]),
+            'ticket_price': decrypt_field(trip[6]),
+            'total_cost': decrypt_field(trip[7]),
+            'employee_name': decrypt_field(trip[8]) if trip[8] else "Неизвестный сотрудник",
+            'organization_name': decrypt_field(trip[9]) if trip[9] else "Неизвестная организация"
+        })
+    return decrypted_trips
+
+def get_employees_for_dropdown():
+    """Получает сотрудников для выпадающего списка"""
+    employees = get_employees()
+    return [f"{emp['id']} - {emp['full_name']}" for emp in employees]
+
+def get_organizations_for_dropdown():
+    """Получает организации для выпадающего списка"""
+    organizations = get_organizations()
+    return [f"{org['id']} - {org['name']}" for org in organizations]
 
 # Главное приложение
 def main_app():
@@ -262,172 +376,147 @@ def show_dashboard():
 def show_employees():
     st.markdown('<h2 class="section-header">👥 Управление сотрудниками</h2>', unsafe_allow_html=True)
     
-    # Добавление нового сотрудника (только для write прав)
     if has_permission('write'):
-        with st.expander("➕ Добавить нового сотрудника"):
+        with st.expander("➕ Добавить нового сотрудника", expanded=True):
             with st.form("add_employee"):
                 col1, col2 = st.columns(2)
                 with col1:
-                    full_name = st.text_input("ФИО")
-                    position = st.text_input("Должность")
+                    full_name = st.text_input("ФИО*")
+                    position = st.text_input("Должность*")
                 with col2:
-                    department = st.text_input("Отдел")
+                    department = st.text_input("Отдел*")
                     phone = st.text_input("Телефон")
                 
-                if st.form_submit_button("Добавить сотрудника"):
+                if st.form_submit_button("🔒 Добавить сотрудника"):
                     if full_name and position and department:
-                        execute_query(
-                            "INSERT INTO employees (full_name, department, position, phone) VALUES (%s, %s, %s, %s)",
-                            (full_name, department, position, phone)
-                        )
-                        st.success("Сотрудник добавлен!")
+                        save_employee(full_name, department, position, phone)
+                        st.success("✅ Сотрудник добавлен! Данные зашифрованы.")
                         st.rerun()
                     else:
-                        st.error("Заполните обязательные поля")
+                        st.error("❌ Заполните обязательные поля")
     
-    # Просмотр сотрудников
-    st.subheader("Список сотрудников")
-    employees = fetch_data("SELECT * FROM employees ORDER BY full_name")
+    st.subheader("📋 Список сотрудников")
+    employees = get_employees()
     
     if employees:
-        df_employees = pd.DataFrame(employees, columns=["ID", "ФИО", "Отдел", "Должность", "Телефон"])
-        
-        # Поиск
-        search_term = st.text_input("Поиск сотрудника")
-        if search_term:
-            df_employees = df_employees[df_employees['ФИО'].str.contains(search_term, case=False)]
-        
+        df_employees = pd.DataFrame(employees)
         st.dataframe(df_employees, use_container_width=True, hide_index=True)
         
-        # Удаление сотрудника (только для admin)
         if has_permission('all'):
             with st.expander("🗑️ Удалить сотрудника"):
                 employee_to_delete = st.selectbox(
                     "Выберите сотрудника для удаления",
-                    options=[f"{emp[0]} - {emp[1]}" for emp in employees],
-                    key="delete_emp"
+                    options=[f"{emp['id']} - {emp['full_name']}" for emp in employees]
                 )
-                if st.button("Удалить выбранного сотрудника", type="primary"):
+                if st.button("Удалить выбранного сотрудника"):
                     emp_id = employee_to_delete.split(" - ")[0]
                     execute_query("DELETE FROM employees WHERE employee_id = %s", (emp_id,))
                     st.success("Сотрудник удален!")
                     st.rerun()
     else:
-        st.info("Нет данных о сотрудниках")
+        st.info("📭 Нет данных о сотрудниках")
 
 # Страница: Организации (аналогично сотрудникам)
 def show_organizations():
     st.markdown('<h2 class="section-header">🏢 Управление организациями</h2>', unsafe_allow_html=True)
     
     if has_permission('write'):
-        with st.expander("➕ Добавить новую организацию"):
+        with st.expander("➕ Добавить новую организацию", expanded=True):
             with st.form("add_organization"):
-                name = st.text_input("Название организации")
+                name = st.text_input("Название организации*")
                 address = st.text_area("Адрес")
                 phone = st.text_input("Телефон")
                 
-                if st.form_submit_button("Добавить организацию"):
+                if st.form_submit_button("🔒 Добавить организацию"):
                     if name:
-                        execute_query(
-                            "INSERT INTO organizations (name, address, phone) VALUES (%s, %s, %s)",
-                            (name, address, phone)
-                        )
-                        st.success("Организация добавлена!")
+                        save_organization(name, address, phone)
+                        st.success("✅ Организация добавлена! Данные зашифрованы.")
                         st.rerun()
                     else:
-                        st.error("Название организации обязательно")
+                        st.error("❌ Название организации обязательно")
     
-    st.subheader("Список организаций")
-    organizations = fetch_data("SELECT * FROM organizations ORDER BY name")
+    st.subheader("📋 Список организаций")
+    organizations = get_organizations()
     
     if organizations:
-        df_orgs = pd.DataFrame(organizations, columns=["ID", "Название", "Адрес", "Телефон"])
+        df_orgs = pd.DataFrame(organizations)
         st.dataframe(df_orgs, use_container_width=True, hide_index=True)
         
         if has_permission('all'):
             with st.expander("🗑️ Удалить организацию"):
                 org_to_delete = st.selectbox(
                     "Выберите организацию для удаления",
-                    options=[f"{org[0]} - {org[1]}" for org in organizations],
-                    key="delete_org"
+                    options=[f"{org['id']} - {org['name']}" for org in organizations]
                 )
-                if st.button("Удалить выбранную организацию", type="primary"):
+                if st.button("Удалить выбранную организацию"):
                     org_id = org_to_delete.split(" - ")[0]
                     execute_query("DELETE FROM organizations WHERE organization_id = %s", (org_id,))
                     st.success("Организация удалена!")
                     st.rerun()
     else:
-        st.info("Нет данных об организациях")
+        st.info("📭 Нет данных об организациях")
 
 # Страница: Командировки (аналогично)
 def show_trips():
     st.markdown('<h2 class="section-header">✈️ Управление командировками</h2>', unsafe_allow_html=True)
     
     if has_permission('write'):
-        with st.expander("➕ Добавить новую командировку"):
+        with st.expander("➕ Добавить новую командировку", expanded=True):
             with st.form("add_trip"):
                 col1, col2 = st.columns(2)
                 
                 with col1:
                     departure_date = st.date_input("Дата выезда", datetime.now())
-                    days = st.number_input("Количество дней", min_value=1, value=1)
-                    per_diem = st.number_input("Суточные расходы", min_value=0.0, value=0.0)
+                    days = st.number_input("Количество дней*", min_value=1, value=1)
+                    per_diem = st.number_input("Суточные расходы*", min_value=0.0, value=0.0, step=100.0)
                 
                 with col2:
-                    employees = get_employees()
-                    organizations = get_organizations()
+                    employees = get_employees_for_dropdown()
+                    organizations = get_organizations_for_dropdown()
                     
-                    employee_id = st.selectbox(
-                        "Сотрудник",
-                        options=[f"{emp[0]} - {emp[1]}" for emp in employees]
-                    )
-                    
-                    organization_id = st.selectbox(
-                        "Организация",
-                        options=[f"{org[0]} - {org[1]}" for org in organizations]
-                    )
-                    
-                    ticket_price = st.number_input("Стоимость билетов", min_value=0.0, value=0.0)
+                    employee_selection = st.selectbox("Сотрудник*", options=employees) if employees else None
+                    organization_selection = st.selectbox("Организация*", options=organizations) if organizations else None
+                    ticket_price = st.number_input("Стоимость билетов*", min_value=0.0, value=0.0, step=500.0)
                 
-                if st.form_submit_button("Добавить командировку"):
-                    emp_id = employee_id.split(" - ")[0]
-                    org_id = organization_id.split(" - ")[0]
-                    
-                    execute_query(
-                        """INSERT INTO trips (departure_date, employee_id, organization_id, days, per_diem, ticket_price)
-                        VALUES (%s, %s, %s, %s, %s, %s)""",
-                        (departure_date, emp_id, org_id, days, per_diem, ticket_price)
-                    )
-                    st.success("Командировка добавлена!")
-                    st.rerun()
+                if st.form_submit_button("🔒 Добавить командировку"):
+                    if employee_selection and organization_selection:
+                        emp_id = employee_selection.split(" - ")[0]
+                        org_id = organization_selection.split(" - ")[0]
+                        save_trip(departure_date, emp_id, org_id, days, per_diem, ticket_price)
+                        st.success("✅ Командировка добавлена! Данные зашифрованы.")
+                        st.rerun()
+                    else:
+                        st.error("❌ Заполните все обязательные поля")
     
-    st.subheader("Список командировок")
-    trips = fetch_data("""
-        SELECT t.trip_id, t.departure_date, e.full_name, o.name, t.days, t.per_diem, t.ticket_price, t.total_cost
-        FROM trips t
-        JOIN employees e ON t.employee_id = e.employee_id
-        JOIN organizations o ON t.organization_id = o.organization_id
-        ORDER BY t.departure_date DESC
-    """)
+    st.subheader("📋 Список командировок")
+    trips = get_trips()
     
     if trips:
-        df_trips = pd.DataFrame(trips, columns=["ID", "Дата", "Сотрудник", "Организация", "Дни", "Суточные", "Билеты", "Общая сумма"])
+        df_trips = pd.DataFrame([{
+            'ID': trip['id'],
+            'Дата': trip['departure_date'],
+            'Сотрудник': trip['employee_name'],
+            'Организация': trip['organization_name'],
+            'Дни': trip['days'],
+            'Суточные': f"{float(trip['per_diem']):.2f} ₽",
+            'Билеты': f"{float(trip['ticket_price']):.2f} ₽",
+            'Общая сумма': f"{float(trip['total_cost']):.2f} ₽"
+        } for trip in trips])
         st.dataframe(df_trips, use_container_width=True, hide_index=True)
         
         if has_permission('all'):
             with st.expander("🗑️ Удалить командировку"):
                 trip_to_delete = st.selectbox(
                     "Выберите командировку для удаления",
-                    options=[f"{trip[0]} - {trip[2]} -> {trip[3]}" for trip in trips],
-                    key="delete_trip"
+                    options=[f"{trip['id']} - {trip['employee_name']} -> {trip['organization_name']}" for trip in trips]
                 )
-                if st.button("Удалить выбранную командировку", type="primary"):
+                if st.button("Удалить выбранную командировку"):
                     trip_id = trip_to_delete.split(" - ")[0]
                     execute_query("DELETE FROM trips WHERE trip_id = %s", (trip_id,))
                     st.success("Командировка удалена!")
                     st.rerun()
     else:
-        st.info("Нет данных о командировках")
+        st.info("📭 Нет данных о командировках")
 
 # Страница: Аналитика
 def show_analytics():

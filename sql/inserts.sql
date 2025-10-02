@@ -47,3 +47,55 @@ INSERT INTO user_roles (user_id, role_id) VALUES
     (SELECT role_id FROM roles WHERE role_name = 'viewer')
 )
 ON CONFLICT DO NOTHING;
+
+
+
+
+-- Обновляем таблицы для хранения зашифрованных данных
+ALTER TABLE employees 
+ADD COLUMN full_name_encrypted VARCHAR(500),
+ADD COLUMN department_encrypted VARCHAR(500),
+ADD COLUMN position_encrypted VARCHAR(500),
+ADD COLUMN phone_encrypted VARCHAR(500);
+
+ALTER TABLE organizations 
+ADD COLUMN name_encrypted VARCHAR(500),
+ADD COLUMN address_encrypted VARCHAR(500),
+ADD COLUMN phone_encrypted VARCHAR(500);
+
+ALTER TABLE trips 
+ADD COLUMN departure_date_encrypted VARCHAR(500),
+ADD COLUMN days_encrypted VARCHAR(500),
+ADD COLUMN per_diem_encrypted VARCHAR(500),
+ADD COLUMN ticket_price_encrypted VARCHAR(500),
+ADD COLUMN total_cost_encrypted VARCHAR(500);
+
+-- Создаем представления для удобной работы с расшифрованными данными
+CREATE OR REPLACE VIEW employees_decrypted AS
+SELECT 
+    employee_id,
+    full_name_encrypted as full_name,
+    department_encrypted as department,
+    position_encrypted as position,
+    phone_encrypted as phone
+FROM employees;
+
+CREATE OR REPLACE VIEW organizations_decrypted AS
+SELECT 
+    organization_id,
+    name_encrypted as name,
+    address_encrypted as address,
+    phone_encrypted as phone
+FROM organizations;
+
+CREATE OR REPLACE VIEW trips_decrypted AS
+SELECT 
+    trip_id,
+    departure_date_encrypted as departure_date,
+    employee_id,
+    organization_id,
+    days_encrypted as days,
+    per_diem_encrypted as per_diem,
+    ticket_price_encrypted as ticket_price,
+    total_cost_encrypted as total_cost
+FROM trips;
